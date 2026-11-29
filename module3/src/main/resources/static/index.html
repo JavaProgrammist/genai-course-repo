@@ -1,0 +1,196 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Nimbus Handbook Assistant</title>
+  <style>
+    :root {
+      --bg: #f6f7f9; --card: #ffffff; --text: #1d2430; --muted: #5f6b7a; --border: #d9dee5;
+      --accent: #2455d6; --accent-text: #ffffff; --good: #14733a; --warn: #9a5b00; --code: #eef1f5;
+    }
+    @media (prefers-color-scheme: dark) {
+      :root {
+        --bg: #12161c; --card: #1b212a; --text: #e6e9ee; --muted: #9aa5b4; --border: #2e3744;
+        --accent: #6f96ff; --accent-text: #0c1220; --good: #55c987; --warn: #f0b45a; --code: #252d38;
+      }
+    }
+    * { box-sizing: border-box; }
+    body { margin: 0; background: var(--bg); color: var(--text); font: 16px/1.5 system-ui, -apple-system, "Segoe UI", sans-serif; }
+    main { max-width: 880px; margin: 0 auto; padding: 24px 16px 64px; }
+    h1 { margin: 0 0 4px; font-size: 1.5rem; }
+    h2 { margin: 0 0 8px; font-size: 1rem; }
+    .subtitle, .meta, .hint { color: var(--muted); font-size: 0.875rem; }
+    .card { background: var(--card); border: 1px solid var(--border); border-radius: 10px; padding: 16px; margin-top: 16px; }
+    textarea, select { width: 100%; font: inherit; color: var(--text); background: var(--bg); border: 1px solid var(--border); border-radius: 8px; padding: 10px; }
+    textarea { min-height: 84px; resize: vertical; }
+    .row { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; margin-top: 12px; }
+    .row > label { display: flex; gap: 6px; align-items: center; font-size: 0.9rem; }
+    .row select { width: auto; min-width: 160px; }
+    button { font: inherit; border-radius: 8px; border: 1px solid var(--border); background: var(--card); color: var(--text); padding: 8px 16px; cursor: pointer; }
+    button.primary { background: var(--accent); color: var(--accent-text); border-color: var(--accent); font-weight: 600; }
+    button:disabled { opacity: 0.6; cursor: wait; }
+    button:focus-visible, textarea:focus-visible, select:focus-visible, a:focus-visible, summary:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+    .spacer { flex: 1; }
+    .answer { white-space: pre-wrap; overflow-wrap: anywhere; }
+    .cite { display: inline-block; min-width: 1.4em; padding: 0 4px; border-radius: 4px; background: var(--code); color: var(--accent); font-size: 0.8rem; text-align: center; text-decoration: none; }
+    .baseline { border-style: dashed; }
+    .error { color: #b3261e; }
+    @media (prefers-color-scheme: dark) { .error { color: #ff8a80; } }
+    details { border-top: 1px solid var(--border); padding: 8px 0; }
+    details:first-of-type { border-top: 0; }
+    summary { cursor: pointer; }
+    .path { color: var(--muted); font-size: 0.85rem; }
+    .chunk { white-space: pre-wrap; background: var(--code); border-radius: 6px; padding: 8px; margin: 8px 0 0; font-size: 0.875rem; overflow-wrap: anywhere; }
+    .tags { display: inline-flex; gap: 6px; margin-left: 6px; }
+    .tag { font-size: 0.75rem; border: 1px solid var(--border); border-radius: 999px; padding: 0 8px; color: var(--muted); }
+    [hidden] { display: none !important; }
+  </style>
+</head>
+<body>
+<main>
+  <h1>Nimbus Handbook Assistant</h1>
+  <p class="subtitle">Ask about on-call, deployments, security, runbooks, HR rules. Answers come from the handbook (RAG), with sources.</p>
+  <p class="meta" id="status">Loading status…</p>
+
+  <form class="card" id="ask-form">
+    <label for="question"><strong>Your question</strong></label>
+    <textarea id="question" maxlength="1000" required placeholder="For example: How quickly must a SEV1 page be acknowledged?"></textarea>
+    <div class="row">
+      <label>Category
+        <select id="category"><option value="">All</option></select>
+      </label>
+      <label><input type="checkbox" id="compare" checked> Compare with the plain LLM (no handbook)</label>
+      <span class="spacer"></span>
+      <button type="button" id="reindex" title="Read the dataset folder, embed new or changed chunks, store them in the database">Re-index dataset</button>
+      <button type="submit" class="primary" id="ask">Ask</button>
+    </div>
+    <p class="hint" id="notice" role="status"></p>
+  </form>
+
+  <section id="result" hidden>
+    <div class="card">
+      <h2>Answer from the handbook (RAG)</h2>
+      <div class="answer" id="answer"></div>
+      <p class="meta" id="timing"></p>
+    </div>
+    <div class="card baseline" id="baseline-card" hidden>
+      <h2>Plain LLM answer (no handbook, for comparison)</h2>
+      <div class="answer" id="baseline"></div>
+    </div>
+    <div class="card">
+      <h2>Sources used</h2>
+      <p class="meta" id="search-query"></p>
+      <div id="sources"></div>
+    </div>
+  </section>
+</main>
+
+<script>
+  "use strict";
+  const $ = (id) => document.getElementById(id);
+
+  // Everything from the server is inserted with textContent / createTextNode, never as HTML.
+  function renderWithCitations(target, text) {
+    target.replaceChildren();
+    text.split(/(\[\d+\])/).forEach((part) => {
+      const match = /^\[(\d+)\]$/.exec(part);
+      if (!match) { target.append(document.createTextNode(part)); return; }
+      const link = document.createElement("a");
+      link.className = "cite";
+      link.href = "#source-" + match[1];
+      link.textContent = match[1];
+      link.title = "Show source " + match[1];
+      link.addEventListener("click", () => { const d = $("source-" + match[1]); if (d) d.open = true; });
+      target.append(link);
+    });
+  }
+
+  function renderSources(sources) {
+    const box = $("sources");
+    box.replaceChildren();
+    if (!sources.length) { box.textContent = "No documents were found."; return; }
+    sources.forEach((s) => {
+      const details = document.createElement("details");
+      details.id = "source-" + s.index;
+      const summary = document.createElement("summary");
+      const strong = document.createElement("strong");
+      strong.textContent = "[" + s.index + "] " + s.documentTitle;
+      const tags = document.createElement("span");
+      tags.className = "tags";
+      [s.category, "v" + (s.version ?? "?"),
+       "vector #" + (s.vectorRank ?? "–"), "keyword #" + (s.textRank ?? "–"),
+       "score " + s.score.toFixed(4)].forEach((t) => {
+        const tag = document.createElement("span"); tag.className = "tag"; tag.textContent = t; tags.append(tag);
+      });
+      summary.append(strong, tags);
+      const path = document.createElement("div"); path.className = "path"; path.textContent = s.headingPath;
+      const chunk = document.createElement("pre"); chunk.className = "chunk"; chunk.textContent = s.content;
+      details.append(summary, path, chunk);
+      box.append(details);
+    });
+  }
+
+  async function api(path, options) {
+    const response = await fetch(path, options);
+    const body = await response.json().catch(() => ({}));
+    if (!response.ok) { throw new Error(body.detail || body.title || ("HTTP " + response.status)); }
+    return body;
+  }
+
+  async function loadStatus() {
+    try {
+      const s = await api("/api/status");
+      $("status").textContent = s.documents + " documents, " + s.chunks + " chunks indexed · chat model: " +
+        s.chatModel + " · embeddings: " + s.embeddingModel + " (" + s.embeddingDimensions + " dims)";
+      const categories = await api("/api/categories");
+      const select = $("category");
+      select.replaceChildren(new Option("All", ""), ...categories.map((c) => new Option(c, c)));
+    } catch (e) {
+      $("status").textContent = "Status unavailable: " + e.message;
+    }
+  }
+
+  function setBusy(busy) {
+    $("ask").disabled = busy; $("reindex").disabled = busy;
+  }
+
+  $("ask-form").addEventListener("submit", async (event) => {
+    event.preventDefault();
+    const question = $("question").value.trim();
+    if (!question) { return; }
+    setBusy(true); $("notice").className = "hint"; $("notice").textContent = "Searching and asking the model…";
+    try {
+      const r = await api("/api/chat", {
+        method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ question, category: $("category").value || null, compare: $("compare").checked })
+      });
+      renderWithCitations($("answer"), r.answer);
+      $("baseline-card").hidden = r.baselineAnswer == null;
+      if (r.baselineAnswer != null) { $("baseline").textContent = r.baselineAnswer; }
+      $("search-query").textContent = "Search query: “" + r.searchQuery + "”";
+      $("timing").textContent = "Retrieval " + r.retrievalMs + " ms · generation " + r.generationMs + " ms · model " + r.chatModel;
+      renderSources(r.sources);
+      $("result").hidden = false;
+      $("notice").textContent = "";
+    } catch (e) {
+      $("notice").className = "hint error"; $("notice").textContent = "Error: " + e.message;
+    } finally { setBusy(false); }
+  });
+
+  $("reindex").addEventListener("click", async () => {
+    setBusy(true); $("notice").className = "hint"; $("notice").textContent = "Indexing the dataset…";
+    try {
+      const r = await api("/api/admin/ingest", { method: "POST" });
+      $("notice").textContent = "Indexed " + r.documents + " documents, " + r.chunks + " chunks (" +
+        r.chunksEmbedded + " embedded, " + r.chunksUnchanged + " unchanged) in " + r.durationMs + " ms.";
+      await loadStatus();
+    } catch (e) {
+      $("notice").className = "hint error"; $("notice").textContent = "Error: " + e.message;
+    } finally { setBusy(false); }
+  });
+
+  loadStatus();
+</script>
+</body>
+</html>

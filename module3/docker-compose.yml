@@ -1,0 +1,24 @@
+# Local vector database for the RAG system: PostgreSQL 17 + pgvector.
+# Start: docker compose up -d db        Stop: docker compose down        Wipe data: docker compose down -v
+services:
+  db:
+    image: pgvector/pgvector:pg17
+    container_name: module3-rag-db
+    environment:
+      POSTGRES_DB: rag
+      POSTGRES_USER: rag
+      # Local development password only; override it in ".env".
+      POSTGRES_PASSWORD: ${RAG_DB_PASSWORD:-rag}
+    ports:
+      # Bound to loopback only; 5433 on the host so it does not clash with a local PostgreSQL on 5432.
+      - "127.0.0.1:5433:5432"
+    volumes:
+      - rag-db-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U rag -d rag"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+volumes:
+  rag-db-data:

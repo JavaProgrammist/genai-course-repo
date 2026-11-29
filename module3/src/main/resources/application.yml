@@ -1,0 +1,65 @@
+spring:
+  application:
+    name: module3-rag
+  config:
+    # Local secrets and overrides (git-ignored). Optional: the app also works with plain environment variables.
+    import: "optional:file:.env[.properties]"
+  datasource:
+    url: ${RAG_DB_URL:jdbc:postgresql://localhost:5433/rag}
+    username: ${RAG_DB_USER:rag}
+    password: ${RAG_DB_PASSWORD:rag}
+  flyway:
+    placeholders:
+      embedding_dimensions: ${rag.embedding.dimensions}
+  mvc:
+    problemdetails:
+      enabled: true
+
+server:
+  # The API has no authentication (local demo): listen on loopback only.
+  address: ${RAG_SERVER_ADDRESS:127.0.0.1}
+  port: 8080
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health
+
+rag:
+  # Defaults: Google Gemini through its OpenAI-compatible endpoint (key: https://aistudio.google.com/apikey).
+  # provider "openai" = OpenAI-compatible (Bearer token); base-url must include the version prefix (e.g. .../v1beta/openai)
+  # provider "azure"  = Azure OpenAI style (deployments path, "api-key" header, "api-version" parameter)
+  chat:
+    provider: ${RAG_CHAT_PROVIDER:openai}
+    base-url: ${RAG_CHAT_BASE_URL:https://generativelanguage.googleapis.com/v1beta/openai}
+    api-key: ${RAG_CHAT_API_KEY:${GEMINI_API_KEY:}}
+    model: ${RAG_CHAT_MODEL:gemini-3.1-flash-lite}
+    api-version: 2025-03-01-preview
+    temperature: 0
+    timeout: 60s
+  embedding:
+    provider: ${RAG_EMBEDDING_PROVIDER:openai}
+    base-url: ${RAG_EMBEDDING_BASE_URL:https://generativelanguage.googleapis.com/v1beta/openai}
+    api-key: ${RAG_EMBEDDING_API_KEY:${GEMINI_API_KEY:}}
+    model: ${RAG_EMBEDDING_MODEL:gemini-embedding-001}
+    api-version: 2025-03-01-preview
+    dimensions: ${RAG_EMBEDDING_DIMENSIONS:256}
+    batch-size: 16
+    timeout: 30s
+  retrieval:
+    top-k: 5
+    # How many candidates each search (vector and keyword) contributes before rank fusion.
+    candidates: 20
+    # Constant of Reciprocal Rank Fusion: score = sum(1 / (rrf-k + rank)).
+    rrf-k: 60
+  chunking:
+    max-chars: 900
+    overlap-chars: 150
+  query-rewrite:
+    enabled: true
+  ingestion:
+    data-path: data/handbook
+    on-startup: false
+  evaluation:
+    questions-path: data/eval/questions.json

@@ -1,0 +1,20 @@
+[
+  {"id": "q01", "question": "How quickly must a SEV1 page be acknowledged?", "expectedDocumentId": "incident-response"},
+  {"id": "q02", "question": "Who gets paged if the primary on-call engineer does not respond?", "expectedDocumentId": "oncall-policy"},
+  {"id": "q03", "question": "On which days can we deploy to production?", "expectedDocumentId": "deployment-process"},
+  {"id": "q04", "question": "What error rate triggers an automatic rollback of a canary?", "expectedDocumentId": "deployment-process"},
+  {"id": "q05", "question": "What is the maximum size of a pull request?", "expectedDocumentId": "code-review-guidelines"},
+  {"id": "q06", "question": "How often must third-party API keys be rotated?", "expectedDocumentId": "secrets-management"},
+  {"id": "q07", "question": "I accidentally committed a password to git, what should I do?", "expectedDocumentId": "secrets-management"},
+  {"id": "q08", "question": "Can I rename a Flyway migration that was already applied?", "expectedDocumentId": "database-migrations"},
+  {"id": "q09", "question": "How long are application logs kept?", "expectedDocumentId": "observability-logging"},
+  {"id": "q10", "question": "How much downtime per month does the 99.9% SLO allow for tier-1 services?", "expectedDocumentId": "observability-logging"},
+  {"id": "q11", "question": "Payments are timing out. How do I switch to the secondary acquirer?", "expectedDocumentId": "runbook-payment-service"},
+  {"id": "q12", "question": "The Kafka consumer lag alert fired. What should I check first?", "expectedDocumentId": "runbook-kafka-consumer-lag"},
+  {"id": "q13", "question": "Which training must a new hire complete in the first two weeks?", "expectedDocumentId": "new-hire-onboarding"},
+  {"id": "q14", "question": "How many days of annual leave do employees get?", "expectedDocumentId": "time-off-and-expenses"},
+  {"id": "q15", "question": "Up to what amount can my line manager approve an expense?", "expectedDocumentId": "time-off-and-expenses"},
+  {"id": "q16", "question": "Which Java version and code formatter do we use?", "expectedDocumentId": "java-coding-standards"},
+  {"id": "q17", "question": "How soon must a postmortem be written after an incident?", "expectedDocumentId": "incident-response"},
+  {"id": "q18", "question": "How much is the on-call stipend for one week?", "expectedDocumentId": "oncall-policy"}
+]

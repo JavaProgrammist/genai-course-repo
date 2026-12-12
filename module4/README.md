@@ -5,8 +5,8 @@ with a measured improvement of its retrieval stage.
 
 > **Full write-up with metrics, benchmark, iterations and conclusions: [`REPORT.md`](REPORT.md).**
 
-**Result in one line:** context precision@5 (the share of relevant chunks in the prompt) went from **0.233 to 0.965 (+314 %)**
-with recall@5 at 0.99–1.00, an LLM re-ranker replacing the query-rewrite call (same cost and latency as before).
+**Result in one line:** context precision@5 (the share of relevant chunks in the prompt) went from **0.233 to 0.956 (+311 %)**
+with recall@5 at 0.987 (baseline 1.000), an LLM re-ranker replacing the query-rewrite call (same cost and latency as before).
 
 > **Demo video:** _TODO: paste the link here before submitting_
 

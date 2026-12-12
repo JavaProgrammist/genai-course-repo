@@ -12,6 +12,9 @@
     back to simpler behaviour, which would quietly distort the numbers; the script therefore stops with an error when it
     sees a degraded case. Increase -PauseMs and run again.
 
+    Existing <strategy>-r<N>.json files in the label folder are reused (resume after an abort, or add repetitions by
+    raising -Repeats); pass -Force to measure everything again.
+
 .EXAMPLE
     .\scripts\run-benchmark.ps1 -Label baseline -Strategies plain,rewrite -PauseMs 4000
     .\scripts\run-benchmark.ps1 -Label rerank -Strategies rerank -PauseMs 8000 -Repeats 2
@@ -25,7 +28,8 @@ param(
     [int] $PauseMs = 0,
     [string] $BaseUrl = 'http://127.0.0.1:8080',
     [string] $OutRoot = (Join-Path $PSScriptRoot '..\reports\results'),
-    [int] $TimeoutSec = 3600
+    [int] $TimeoutSec = 3600,
+    [switch] $Force
 )
 
 $ErrorActionPreference = 'Stop'
@@ -50,10 +54,16 @@ $runs = @()
 foreach ($strategy in $Strategies) {
     for ($repeat = 1; $repeat -le $Repeats; $repeat++) {
         $file = Join-Path $outDir ('{0}-r{1}.json' -f $strategy, $repeat)
-        Write-Host ("[{0}] strategy={1} repeat={2}/{3}" -f (Get-Date -Format HH:mm:ss), $strategy, $repeat, $Repeats)
-        $url = "$BaseUrl/api/admin/benchmark?strategy=$strategy&maxK=$MaxK&pauseMs=$PauseMs"
-        $status = & curl.exe -s -o $file -w '%{http_code}' --max-time $TimeoutSec -X POST $url
-        if ($status -ne '200') { throw "Benchmark failed (HTTP $status): $(Get-Content -Raw -Encoding UTF8 $file)" }
+        if ((Test-Path $file) -and -not $Force) {
+            # Resume: a repetition that already exists (and passes the validity check below) is not paid for again.
+            Write-Host ("[{0}] strategy={1} repeat={2}/{3}: reusing {4}" -f (Get-Date -Format HH:mm:ss), $strategy, $repeat, $Repeats, $file)
+        }
+        else {
+            Write-Host ("[{0}] strategy={1} repeat={2}/{3}" -f (Get-Date -Format HH:mm:ss), $strategy, $repeat, $Repeats)
+            $url = "$BaseUrl/api/admin/benchmark?strategy=$strategy&maxK=$MaxK&pauseMs=$PauseMs"
+            $status = & curl.exe -s -o $file -w '%{http_code}' --max-time $TimeoutSec -X POST $url
+            if ($status -ne '200') { throw "Benchmark failed (HTTP $status): $(Get-Content -Raw -Encoding UTF8 $file)" }
+        }
         $report = Get-Content -Raw -Encoding UTF8 $file | ConvertFrom-Json
         $degraded = @($report.cases | Where-Object { $_.degraded }).Count
         if ($degraded -gt 0) {

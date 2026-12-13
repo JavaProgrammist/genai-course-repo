@@ -3,7 +3,7 @@ body{font-family:Calibri,Arial,sans-serif;font-size:11pt;max-width:1000px;margin
 p,li{margin:0 0 6pt 0} table{border-collapse:collapse;margin:6pt 0 10pt 0}
 </style></head><body>
 <h1>Module 4 — Advanced RAG: improving the context precision of the Nimbus Handbook assistant</h1>
-<p>System under study: the Module 3 RAG assistant (Java 17, Spring Boot, PostgreSQL + pgvector, Gemini), copied into <code style="font-family:Consolas;font-size:10pt;color:#9b1c4a">module4/</code>. All numbers below come from the automated benchmark in this folder; raw JSON of every run is in <code style="font-family:Consolas;font-size:10pt;color:#9b1c4a">reports/results/</code>.</p>
+<p>System under study: the Module 3 RAG assistant (Java 17, Spring Boot, PostgreSQL + pgvector, Gemini), copied into <code style="font-family:Consolas;font-size:10pt;color:#9b1c4a">module4/</code>. All numbers below come from the automated benchmark in <code style="font-family:Consolas;font-size:10pt;color:#9b1c4a">module4/</code>; raw JSON of every run is in <code style="font-family:Consolas;font-size:10pt;color:#9b1c4a">reports/results/</code>.</p>
 <h2>0. Summary</h2>
 <table border="1" cellpadding="7" cellspacing="0" width="100%">
 <tr><th style="border:1px solid #808080;padding:5pt 9pt;vertical-align:top;font-size:10pt;background:#dde6f3;text-align:left"></th><th style="border:1px solid #808080;padding:5pt 9pt;vertical-align:top;font-size:10pt;background:#dde6f3;text-align:left">Baseline (<code style="font-family:Consolas;font-size:10pt;color:#9b1c4a">rewrite</code>, the Module 3 behaviour)</th><th style="border:1px solid #808080;padding:5pt 9pt;vertical-align:top;font-size:10pt;background:#dde6f3;text-align:left">Final (<code style="font-family:Consolas;font-size:10pt;color:#9b1c4a">plain-rerank</code>)</th><th style="border:1px solid #808080;padding:5pt 9pt;vertical-align:top;font-size:10pt;background:#dde6f3;text-align:left">Change</th></tr>
@@ -168,6 +168,7 @@ mvn spring-boot:run                          # in a second terminal: Invoke-Rest
 .\scripts\run-benchmark.ps1 -Label iteration2-plain-rerank -Strategies plain-rerank -Repeats 3 -PauseMs 7000
 mvn test                                     # 134 tests, including a Testcontainers integration test</pre>
 <h2>9. Where things are</h2>
+<p>Paths are relative to <code style="font-family:Consolas;font-size:10pt;color:#9b1c4a">module4/</code> (this report is in <code style="font-family:Consolas;font-size:10pt;color:#9b1c4a">module4/reports/</code>).</p>
 <table border="1" cellpadding="7" cellspacing="0" width="100%">
 <tr><th style="border:1px solid #808080;padding:5pt 9pt;vertical-align:top;font-size:10pt;background:#dde6f3;text-align:left">What</th><th style="border:1px solid #808080;padding:5pt 9pt;vertical-align:top;font-size:10pt;background:#dde6f3;text-align:left">Where</th></tr>
 <tr><td style="border:1px solid #808080;padding:5pt 9pt;vertical-align:top;font-size:10pt">Benchmark questions</td><td style="border:1px solid #808080;padding:5pt 9pt;vertical-align:top;font-size:10pt"><code style="font-family:Consolas;font-size:10pt;color:#9b1c4a">data/eval/benchmark.json</code></td></tr>

@@ -1,8 +1,8 @@
 # Module 4 — Advanced RAG: improving the context precision of the Nimbus Handbook assistant
 
 System under study: the Module 3 RAG assistant (Java 17, Spring Boot, PostgreSQL + pgvector, Gemini), copied into `module4/`.
-All numbers below come from the automated benchmark in this folder; raw JSON of every run is in
-[`reports/results/`](reports/results).
+All numbers below come from the automated benchmark in `module4/`; raw JSON of every run is in
+[`reports/results/`](results).
 
 ## 0. Summary
 
@@ -266,6 +266,8 @@ mvn test                                     # 134 tests, including a Testcontai
 ```
 
 ## 9. Where things are
+
+Paths are relative to `module4/` (this report is in `module4/reports/`).
 
 | What | Where |
 |---|---|

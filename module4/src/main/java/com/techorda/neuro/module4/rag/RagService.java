@@ -5,8 +5,8 @@ import com.techorda.neuro.module4.embedding.EmbeddingClient;
 import com.techorda.neuro.module4.llm.LlmClient;
 import com.techorda.neuro.module4.llm.ModelApiException;
 import com.techorda.neuro.module4.retrieval.RetrievedChunk;
-import com.techorda.neuro.module4.search.SearchOutcome;
-import com.techorda.neuro.module4.search.SearchPipelines;
+import com.techorda.neuro.module4.search.ChunkSearchResult;
+import com.techorda.neuro.module4.search.ChunkSearchStrategies;
 import java.util.ArrayList;
 import java.util.List;
 import org.slf4j.Logger;
@@ -23,16 +23,16 @@ public class RagService {
     private static final Logger log = LoggerFactory.getLogger(RagService.class);
     private static final long NANOS_PER_MILLI = 1_000_000L;
 
-    private final SearchPipelines searchPipelines;
+    private final ChunkSearchStrategies chunkSearchStrategies;
     private final LlmClient llmClient;
     private final EmbeddingClient embeddingClient;
     private final PromptBuilder promptBuilder;
     private final RagProperties properties;
 
-    /** @param properties used for the number of chunks to retrieve; the search strategy comes from {@code searchPipelines} */
-    public RagService(SearchPipelines searchPipelines, LlmClient llmClient, EmbeddingClient embeddingClient,
+    /** @param properties used for the number of chunks to retrieve; the search strategy comes from {@code chunkSearchStrategies} */
+    public RagService(ChunkSearchStrategies chunkSearchStrategies, LlmClient llmClient, EmbeddingClient embeddingClient,
                       PromptBuilder promptBuilder, RagProperties properties) {
-        this.searchPipelines = searchPipelines;
+        this.chunkSearchStrategies = chunkSearchStrategies;
         this.llmClient = llmClient;
         this.embeddingClient = embeddingClient;
         this.promptBuilder = promptBuilder;
@@ -51,8 +51,8 @@ public class RagService {
      */
     public RagAnswer ask(String question, String category, boolean compareWithout) {
         long retrievalStart = System.nanoTime();
-        SearchOutcome outcome = searchPipelines.active().search(question, category, properties.retrieval().topK());
-        List<RetrievedChunk> chunks = outcome.chunks();
+        ChunkSearchResult searchResult = chunkSearchStrategies.active().search(question, category, properties.retrieval().topK());
+        List<RetrievedChunk> chunks = searchResult.chunks();
         long retrievalMs = elapsedMs(retrievalStart);
 
         long generationStart = System.nanoTime();
@@ -64,7 +64,7 @@ public class RagService {
         String baseline = compareWithout ? llmClient.complete(promptBuilder.baselineMessages(question)) : null;
         log.info("Question answered: retrievedChunks={}, retrievalMs={}, generationMs={}, compared={}",
                 chunks.size(), retrievalMs, generationMs, compareWithout);
-        return new RagAnswer(question, outcome.searchQuery(), answer, baseline, toReferences(chunks),
+        return new RagAnswer(question, searchResult.searchQuery(), answer, baseline, toReferences(chunks),
                 retrievalMs, generationMs, llmClient.modelName(), embeddingClient.modelName());
     }
 

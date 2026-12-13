@@ -15,11 +15,11 @@ import com.techorda.neuro.module4.llm.ChatMessage;
 import com.techorda.neuro.module4.llm.LlmClient;
 import com.techorda.neuro.module4.llm.ModelApiException;
 import com.techorda.neuro.module4.retrieval.RetrievedChunk;
-import com.techorda.neuro.module4.retrieval.Retriever;
-import com.techorda.neuro.module4.search.PlainSearchPipeline;
+import com.techorda.neuro.module4.retrieval.ChunkRetriever;
+import com.techorda.neuro.module4.search.PlainChunkSearch;
 import com.techorda.neuro.module4.search.QueryRewriter;
-import com.techorda.neuro.module4.search.RewriteSearchPipeline;
-import com.techorda.neuro.module4.search.SearchPipelines;
+import com.techorda.neuro.module4.search.RewriteChunkSearch;
+import com.techorda.neuro.module4.search.ChunkSearchStrategies;
 import com.techorda.neuro.module4.store.ChunkHit;
 import com.techorda.neuro.module4.support.TestSettings;
 import java.util.List;
@@ -31,7 +31,7 @@ class RagServiceTest {
 
     private static final String QUESTION = "Hallo! How fast is a SEV1 ack?";
 
-    private final Retriever retriever = mock(Retriever.class);
+    private final ChunkRetriever retriever = mock(ChunkRetriever.class);
     private final LlmClient llm = mock(LlmClient.class);
     private final EmbeddingClient embeddings = mock(EmbeddingClient.class);
     private final PromptBuilder prompts = new PromptBuilder();
@@ -44,10 +44,10 @@ class RagServiceTest {
 
     private RagService service(boolean rewrite) {
         RagProperties properties = TestSettings.properties(rewrite, "data/handbook");
-        SearchPipelines pipelines = new SearchPipelines(List.of(
-                new PlainSearchPipeline(retriever),
-                new RewriteSearchPipeline(retriever, new QueryRewriter(llm))), properties);
-        return new RagService(pipelines, llm, embeddings, prompts, properties);
+        ChunkSearchStrategies strategies = new ChunkSearchStrategies(List.of(
+                new PlainChunkSearch(retriever),
+                new RewriteChunkSearch(retriever, new QueryRewriter(llm))), properties);
+        return new RagService(strategies, llm, embeddings, prompts, properties);
     }
 
     private static RetrievedChunk chunk() {
@@ -59,7 +59,7 @@ class RagServiceTest {
     @Test
     void ask_withRewrite_searchesWithRewrittenQueryAndAnswersFromDocuments() {
         when(llm.complete(any())).thenReturn("SEV1 acknowledge time", "Within 5 minutes [1].");
-        when(retriever.retrieve("SEV1 acknowledge time", null, TestSettings.TOP_K)).thenReturn(List.of(chunk()));
+        when(retriever.retrieveChunks("SEV1 acknowledge time", null, TestSettings.TOP_K)).thenReturn(List.of(chunk()));
 
         RagAnswer answer = service(true).ask(QUESTION, null, false);
 
@@ -86,7 +86,7 @@ class RagServiceTest {
     @Test
     void ask_rewriteDisabled_usesQuestionAsIsAndCallsLlmOnce() {
         when(llm.complete(any())).thenReturn("Answer [1].");
-        when(retriever.retrieve(QUESTION, "process", TestSettings.TOP_K)).thenReturn(List.of(chunk()));
+        when(retriever.retrieveChunks(QUESTION, "process", TestSettings.TOP_K)).thenReturn(List.of(chunk()));
 
         RagAnswer answer = service(false).ask(QUESTION, "process", false);
 
@@ -99,7 +99,7 @@ class RagServiceTest {
         when(llm.complete(any()))
                 .thenThrow(new ModelApiException("boom"))
                 .thenReturn("Answer [1].");
-        when(retriever.retrieve(eq(QUESTION), any(), eq(TestSettings.TOP_K))).thenReturn(List.of(chunk()));
+        when(retriever.retrieveChunks(eq(QUESTION), any(), eq(TestSettings.TOP_K))).thenReturn(List.of(chunk()));
 
         RagAnswer answer = service(true).ask(QUESTION, null, false);
 
@@ -111,14 +111,14 @@ class RagServiceTest {
     void ask_blankRewrite_fallsBackToOriginalQuestion() {
         // complete() never returns blank in production, but a cleaned reply (e.g. only quotes) can be empty.
         when(llm.complete(any())).thenReturn("\"\"", "Answer [1].");
-        when(retriever.retrieve(eq(QUESTION), any(), eq(TestSettings.TOP_K))).thenReturn(List.of(chunk()));
+        when(retriever.retrieveChunks(eq(QUESTION), any(), eq(TestSettings.TOP_K))).thenReturn(List.of(chunk()));
 
         assertThat(service(true).ask(QUESTION, null, false).searchQuery()).isEqualTo(QUESTION);
     }
 
     @Test
     void ask_nothingFound_repliesNotFoundWithoutCallingTheModelForAnswer() {
-        when(retriever.retrieve(any(), any(), eq(TestSettings.TOP_K))).thenReturn(List.of());
+        when(retriever.retrieveChunks(any(), any(), eq(TestSettings.TOP_K))).thenReturn(List.of());
 
         RagAnswer answer = service(false).ask(QUESTION, null, false);
 
@@ -130,7 +130,7 @@ class RagServiceTest {
     @Test
     void ask_compare_addsPlainModelAnswerWithoutDocuments() {
         when(llm.complete(any())).thenReturn("Answer [1].", "I do not know.");
-        when(retriever.retrieve(any(), any(), eq(TestSettings.TOP_K))).thenReturn(List.of(chunk()));
+        when(retriever.retrieveChunks(any(), any(), eq(TestSettings.TOP_K))).thenReturn(List.of(chunk()));
 
         RagAnswer answer = service(false).ask(QUESTION, null, true);
 
@@ -145,7 +145,7 @@ class RagServiceTest {
     @Test
     void ask_generationFails_propagates() {
         when(llm.complete(any())).thenThrow(new ModelApiException("down"));
-        when(retriever.retrieve(any(), any(), eq(TestSettings.TOP_K))).thenReturn(List.of(chunk()));
+        when(retriever.retrieveChunks(any(), any(), eq(TestSettings.TOP_K))).thenReturn(List.of(chunk()));
 
         assertThatThrownBy(() -> service(false).ask(QUESTION, null, false))
                 .isInstanceOf(ModelApiException.class);

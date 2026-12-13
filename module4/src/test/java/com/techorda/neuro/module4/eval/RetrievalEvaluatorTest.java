@@ -6,7 +6,7 @@ import static org.assertj.core.api.Assertions.within;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.techorda.neuro.module4.retrieval.RetrievedChunk;
-import com.techorda.neuro.module4.retrieval.Retriever;
+import com.techorda.neuro.module4.retrieval.ChunkRetriever;
 import com.techorda.neuro.module4.store.ChunkHit;
 import com.techorda.neuro.module4.support.TestSettings;
 import java.util.List;
@@ -21,18 +21,18 @@ class RetrievalEvaluatorTest {
     }
 
     /** Fake search: returns the configured documents for a question text. */
-    private static Retriever retrieverReturning(Map<String, List<String>> documentsByQuestion) {
+    private static ChunkRetriever retrieverReturning(Map<String, List<String>> documentsByQuestion) {
         return (query, category, limit) -> documentsByQuestion.getOrDefault(query, List.of()).stream()
                 .limit(limit).map(RetrievalEvaluatorTest::chunkOf).toList();
     }
 
-    private RetrievalEvaluator evaluator(Retriever retriever) {
+    private RetrievalEvaluator evaluator(ChunkRetriever retriever) {
         return new RetrievalEvaluator(retriever, new ObjectMapper(), TestSettings.properties(false, "x"));
     }
 
     @Test
     void evaluate_computesHitRateAndMeanReciprocalRank() {
-        Retriever retriever = retrieverReturning(Map.of(
+        ChunkRetriever retriever = retrieverReturning(Map.of(
                 "q1", List.of("doc-a", "doc-b"),          // expected doc-a at rank 1
                 "q2", List.of("doc-x", "doc-b", "doc-y"), // expected doc-b at rank 2
                 "q3", List.of("doc-x", "doc-y")));        // expected doc-z not found
@@ -53,7 +53,7 @@ class RetrievalEvaluatorTest {
 
     @Test
     void evaluate_onlyLooksAtTheTopK() {
-        Retriever retriever = retrieverReturning(Map.of("q1", List.of("doc-x", "doc-a")));
+        ChunkRetriever retriever = retrieverReturning(Map.of("q1", List.of("doc-x", "doc-a")));
 
         EvaluationReport report = evaluator(retriever).evaluate(List.of(new EvaluationQuestion("1", "q1", "doc-a")), 1);
 

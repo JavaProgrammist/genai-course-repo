@@ -4,7 +4,7 @@ import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.techorda.neuro.module4.config.RagProperties;
 import com.techorda.neuro.module4.retrieval.RetrievedChunk;
-import com.techorda.neuro.module4.retrieval.Retriever;
+import com.techorda.neuro.module4.retrieval.ChunkRetriever;
 import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.nio.file.Files;
@@ -21,12 +21,12 @@ import org.springframework.stereotype.Service;
 @Service
 public class RetrievalEvaluator {
 
-    private final Retriever retriever;
+    private final ChunkRetriever retriever;
     private final ObjectMapper objectMapper;
     private final Path questionsFile;
 
     /** @param properties source of the path to the questions file */
-    public RetrievalEvaluator(Retriever retriever, ObjectMapper objectMapper, RagProperties properties) {
+    public RetrievalEvaluator(ChunkRetriever retriever, ObjectMapper objectMapper, RagProperties properties) {
         this.retriever = retriever;
         this.objectMapper = objectMapper;
         this.questionsFile = Path.of(properties.evaluation().questionsPath());
@@ -57,7 +57,7 @@ public class RetrievalEvaluator {
         int hits = 0;
         double reciprocalRankSum = 0;
         for (EvaluationQuestion question : questions) {
-            List<RetrievedChunk> retrieved = retriever.retrieve(question.question(), null, k);
+            List<RetrievedChunk> retrieved = retriever.retrieveChunks(question.question(), null, k);
             List<String> documentIds = retrieved.stream().map(chunk -> chunk.chunk().documentId()).toList();
             int position = documentIds.indexOf(question.expectedDocumentId());
             Integer rank = position < 0 ? null : position + 1;

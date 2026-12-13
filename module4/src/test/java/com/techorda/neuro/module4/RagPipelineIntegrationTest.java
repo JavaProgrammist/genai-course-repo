@@ -13,7 +13,7 @@ import com.techorda.neuro.module4.ingestion.IngestionResult;
 import com.techorda.neuro.module4.ingestion.IngestionService;
 import com.techorda.neuro.module4.llm.ChatMessage;
 import com.techorda.neuro.module4.llm.LlmClient;
-import com.techorda.neuro.module4.retrieval.HybridRetriever;
+import com.techorda.neuro.module4.retrieval.HybridChunkRetriever;
 import com.techorda.neuro.module4.retrieval.RetrievedChunk;
 import com.techorda.neuro.module4.store.ChunkHit;
 import com.techorda.neuro.module4.store.KnowledgeBaseRepository;
@@ -97,7 +97,7 @@ class RagPipelineIntegrationTest {
     @Autowired
     private KnowledgeBaseRepository repository;
     @Autowired
-    private HybridRetriever retriever;
+    private HybridChunkRetriever retriever;
     @Autowired
     private RetrievalEvaluator evaluator;
     @Autowired
@@ -128,7 +128,7 @@ class RagPipelineIntegrationTest {
 
     @Test
     void retrieve_question_findsTheRightDocumentAmongTheTopResults() {
-        List<RetrievedChunk> result = retriever.retrieve("How quickly must a SEV1 page be acknowledged?", null, 3);
+        List<RetrievedChunk> result = retriever.retrieveChunks("How quickly must a SEV1 page be acknowledged?", null, 3);
 
         // The offline vectors are not semantic, so only "among the top 3" is asserted, not the exact rank.
         assertThat(result).extracting(chunk -> chunk.chunk().documentId()).contains("incident-response");
@@ -147,7 +147,7 @@ class RagPipelineIntegrationTest {
 
     @Test
     void retrieve_categoryFilter_returnsOnlyThatCategory() {
-        List<RetrievedChunk> result = retriever.retrieve("approval of expenses and deployments", "hr", 5);
+        List<RetrievedChunk> result = retriever.retrieveChunks("approval of expenses and deployments", "hr", 5);
 
         assertThat(result).isNotEmpty();
         assertThat(result).allSatisfy(chunk -> assertThat(chunk.chunk().category()).isEqualTo("hr"));
@@ -171,7 +171,7 @@ class RagPipelineIntegrationTest {
         long chunksBefore = repository.countChunks();
 
         repository.searchByText("'; DROP TABLE chunks; --", null, 5);
-        retriever.retrieve("'; DROP TABLE chunks; --", "' OR '1'='1", 5);
+        retriever.retrieveChunks("'; DROP TABLE chunks; --", "' OR '1'='1", 5);
 
         assertThat(repository.countChunks()).isEqualTo(chunksBefore);
     }

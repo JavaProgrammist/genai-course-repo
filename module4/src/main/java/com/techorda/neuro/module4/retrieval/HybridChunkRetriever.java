@@ -14,14 +14,14 @@ import org.springframework.util.StringUtils;
  * embeddings missing exact terms (identifiers, numbers, acronyms).
  */
 @Component
-public class HybridRetriever implements Retriever {
+public class HybridChunkRetriever implements ChunkRetriever {
 
     private final EmbeddingClient embeddingClient;
     private final KnowledgeBaseRepository repository;
     private final RagProperties.Retrieval settings;
 
     /** @param properties source of the candidate count and the RRF constant */
-    public HybridRetriever(EmbeddingClient embeddingClient, KnowledgeBaseRepository repository,
+    public HybridChunkRetriever(EmbeddingClient embeddingClient, KnowledgeBaseRepository repository,
                            RagProperties properties) {
         this.embeddingClient = embeddingClient;
         this.repository = repository;
@@ -33,7 +33,7 @@ public class HybridRetriever implements Retriever {
      * {@code candidates} results), and merges the two lists into the final top {@code limit}.
      */
     @Override
-    public List<RetrievedChunk> retrieve(String query, String category, int limit) {
+    public List<RetrievedChunk> retrieveChunks(String query, String category, int limit) {
         String categoryFilter = StringUtils.hasText(category) ? category.strip() : null;
         int candidates = Math.max(settings.candidates(), limit);
 

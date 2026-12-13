@@ -9,30 +9,30 @@ import org.springframework.stereotype.Component;
 
 /** Registry of the available search strategies; the active one is chosen by {@code rag.search.strategy}. */
 @Component
-public class SearchPipelines {
+public class ChunkSearchStrategies {
 
-    private final Map<String, SearchPipeline> byName;
+    private final Map<String, ChunkSearchStrategy> byName;
     private final String activeName;
 
-    public SearchPipelines(List<SearchPipeline> pipelines, RagProperties properties) {
-        this.byName = pipelines.stream().collect(Collectors.toUnmodifiableMap(SearchPipeline::name, Function.identity()));
+    public ChunkSearchStrategies(List<ChunkSearchStrategy> strategies, RagProperties properties) {
+        this.byName = strategies.stream().collect(Collectors.toUnmodifiableMap(ChunkSearchStrategy::name, Function.identity()));
         this.activeName = properties.search().strategy();
         get(activeName); // fail fast at startup on a misspelt strategy
     }
 
     /** The strategy used by the chat endpoint. */
-    public SearchPipeline active() {
+    public ChunkSearchStrategy active() {
         return get(activeName);
     }
 
     /** @throws IllegalArgumentException if no strategy has this name */
-    public SearchPipeline get(String name) {
-        SearchPipeline pipeline = byName.get(name);
-        if (pipeline == null) {
+    public ChunkSearchStrategy get(String name) {
+        ChunkSearchStrategy strategy = byName.get(name);
+        if (strategy == null) {
             throw new UnknownSearchStrategyException("Unknown search strategy '" + name + "'. Available: "
                     + byName.keySet().stream().sorted().toList());
         }
-        return pipeline;
+        return strategy;
     }
 
     /** Names of all strategies, sorted. */

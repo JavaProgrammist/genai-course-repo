@@ -8,7 +8,7 @@ import com.techorda.neuro.module4.eval.RetrievalEvaluator;
 import com.techorda.neuro.module4.ingestion.IngestionResult;
 import com.techorda.neuro.module4.ingestion.IngestionService;
 import com.techorda.neuro.module4.llm.LlmClient;
-import com.techorda.neuro.module4.search.SearchPipelines;
+import com.techorda.neuro.module4.search.ChunkSearchStrategies;
 import com.techorda.neuro.module4.store.KnowledgeBaseRepository;
 import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
@@ -36,20 +36,20 @@ public class AdminController {
     private final IngestionService ingestionService;
     private final RetrievalEvaluator evaluator;
     private final RetrievalBenchmark benchmark;
-    private final SearchPipelines searchPipelines;
+    private final ChunkSearchStrategies chunkSearchStrategies;
     private final KnowledgeBaseRepository repository;
     private final LlmClient llmClient;
     private final EmbeddingClient embeddingClient;
 
     /** All collaborators are injected by Spring; the controller itself holds no state. */
     public AdminController(IngestionService ingestionService, RetrievalEvaluator evaluator,
-                           RetrievalBenchmark benchmark, SearchPipelines searchPipelines,
+                           RetrievalBenchmark benchmark, ChunkSearchStrategies chunkSearchStrategies,
                            KnowledgeBaseRepository repository, LlmClient llmClient,
                            EmbeddingClient embeddingClient) {
         this.ingestionService = ingestionService;
         this.evaluator = evaluator;
         this.benchmark = benchmark;
-        this.searchPipelines = searchPipelines;
+        this.chunkSearchStrategies = chunkSearchStrategies;
         this.repository = repository;
         this.llmClient = llmClient;
         this.embeddingClient = embeddingClient;
@@ -83,14 +83,14 @@ public class AdminController {
     public BenchmarkReport runBenchmark(@RequestParam(required = false) String strategy,
                                         @RequestParam(defaultValue = "5") @Min(3) @Max(MAX_EVALUATION_K) int maxK,
                                         @RequestParam(defaultValue = "0") @Min(0) @Max(MAX_PAUSE_MS) long pauseMs) {
-        String name = strategy == null ? searchPipelines.active().name() : strategy;
+        String name = strategy == null ? chunkSearchStrategies.active().name() : strategy;
         return benchmark.run(name, maxK, Duration.ofMillis(pauseMs));
     }
 
     /** {@code GET /api/admin/strategies}: names of the search strategies that can be benchmarked. */
     @GetMapping("/admin/strategies")
     public List<String> strategies() {
-        return searchPipelines.names();
+        return chunkSearchStrategies.names();
     }
 
     /** {@code GET /api/status}: what is indexed and which models are used. */

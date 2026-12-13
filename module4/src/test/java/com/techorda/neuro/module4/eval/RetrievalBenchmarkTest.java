@@ -12,9 +12,9 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.techorda.neuro.module4.config.RagProperties;
 import com.techorda.neuro.module4.llm.Sleeper;
 import com.techorda.neuro.module4.retrieval.RetrievedChunk;
-import com.techorda.neuro.module4.search.SearchOutcome;
-import com.techorda.neuro.module4.search.SearchPipeline;
-import com.techorda.neuro.module4.search.SearchPipelines;
+import com.techorda.neuro.module4.search.ChunkSearchResult;
+import com.techorda.neuro.module4.search.ChunkSearchStrategy;
+import com.techorda.neuro.module4.search.ChunkSearchStrategies;
 import com.techorda.neuro.module4.store.ChunkHit;
 import com.techorda.neuro.module4.store.KnowledgeBaseRepository;
 import com.techorda.neuro.module4.support.TestSettings;
@@ -38,32 +38,32 @@ class RetrievalBenchmarkTest {
     }
 
     /** Fake strategy named "plain": returns canned chunk texts per question; the question "bad" is degraded. */
-    private static SearchPipeline pipeline(Map<String, List<String>> chunksByQuestion) {
-        return new SearchPipeline() {
+    private static ChunkSearchStrategy fakeStrategy(Map<String, List<String>> chunksByQuestion) {
+        return new ChunkSearchStrategy() {
             @Override
             public String name() {
                 return "plain";
             }
 
             @Override
-            public SearchOutcome search(String question, String category, int limit) {
+            public ChunkSearchResult search(String question, String category, int limit) {
                 List<RetrievedChunk> chunks = chunksByQuestion.getOrDefault(question, List.of()).stream()
                         .limit(limit).map(RetrievalBenchmarkTest::chunk).toList();
-                return new SearchOutcome("q:" + question, chunks, 1, question.equals("bad"));
+                return new ChunkSearchResult("q:" + question, chunks, 1, question.equals("bad"));
             }
         };
     }
 
     private RetrievalBenchmark benchmark() {
         RagProperties properties = TestSettings.properties(false, "x"); // active strategy: "plain"
-        SearchPipelines pipelines = new SearchPipelines(List.of(pipeline(Map.of())), properties);
-        return new RetrievalBenchmark(pipelines, repository, new ObjectMapper(), properties, sleeper);
+        ChunkSearchStrategies strategies = new ChunkSearchStrategies(List.of(fakeStrategy(Map.of())), properties);
+        return new RetrievalBenchmark(strategies, repository, new ObjectMapper(), properties, sleeper);
     }
 
     @Test
     void run_computesRecallMrrPrecisionAndGroupsByType() {
         when(repository.findAllChunkContents()).thenReturn(INDEXED);
-        SearchPipeline pipeline = pipeline(Map.of(
+        ChunkSearchStrategy strategy = fakeStrategy(Map.of(
                 "q1", List.of(SEV1, ROLLBACK),
                 "q2", List.of(ROLLBACK, DEPLOY),
                 "q3", List.of(ROLLBACK)));
@@ -72,7 +72,7 @@ class RetrievalBenchmarkTest {
                 new BenchmarkCase("2", "direct", "q2", List.of("Monday to Thursday")),               // rank 2
                 new BenchmarkCase("3", "multi", "q3", List.of("nimbusctl", "Monday to Thursday")));  // 1 of 2 found
 
-        BenchmarkReport report = benchmark().run(pipeline, cases, 5, Duration.ZERO);
+        BenchmarkReport report = benchmark().run(strategy, cases, 5, Duration.ZERO);
         BenchmarkReport.Metrics overall = report.byK().get(5).overall();
 
         assertThat(report.strategy()).isEqualTo("plain");
@@ -94,10 +94,10 @@ class RetrievalBenchmarkTest {
     @Test
     void run_reportsSmallerDepthsFromTheSameRankedList() {
         when(repository.findAllChunkContents()).thenReturn(INDEXED);
-        SearchPipeline pipeline = pipeline(Map.of("q", List.of(ROLLBACK, DEPLOY, SEV1)));
+        ChunkSearchStrategy strategy = fakeStrategy(Map.of("q", List.of(ROLLBACK, DEPLOY, SEV1)));
         List<BenchmarkCase> cases = List.of(new BenchmarkCase("1", "t", "q", List.of("Monday to Thursday")));
 
-        BenchmarkReport report = benchmark().run(pipeline, cases, 5, Duration.ZERO);
+        BenchmarkReport report = benchmark().run(strategy, cases, 5, Duration.ZERO);
 
         assertThat(report.byK()).containsOnlyKeys(1, 3, 5);
         assertThat(report.byK().get(1).overall().recall()).isZero();
@@ -113,7 +113,7 @@ class RetrievalBenchmarkTest {
         when(repository.findAllChunkContents()).thenReturn(INDEXED);
         List<BenchmarkCase> cases = List.of(new BenchmarkCase("1", "t", "q", List.of("Monday to Thursday")));
 
-        BenchmarkReport.Metrics overall = benchmark().run(pipeline(Map.of()), cases, 5, Duration.ZERO).byK().get(5).overall();
+        BenchmarkReport.Metrics overall = benchmark().run(fakeStrategy(Map.of()), cases, 5, Duration.ZERO).byK().get(5).overall();
 
         assertThat(overall.precision()).isZero();
         assertThat(overall.avgContextChunks()).isZero();
@@ -127,7 +127,7 @@ class RetrievalBenchmarkTest {
                 new BenchmarkCase("1", "t", "ok", List.of("Monday to Thursday")),
                 new BenchmarkCase("2", "t", "bad", List.of("Monday to Thursday")));
 
-        BenchmarkReport report = benchmark().run(pipeline(Map.of()), cases, 5, Duration.ZERO);
+        BenchmarkReport report = benchmark().run(fakeStrategy(Map.of()), cases, 5, Duration.ZERO);
 
         assertThat(report.byK().get(5).overall().degradedShare()).isEqualTo(0.5);
         assertThat(report.cases()).extracting(BenchmarkReport.CaseResult::degraded).containsExactly(false, true);
@@ -141,7 +141,7 @@ class RetrievalBenchmarkTest {
                 new BenchmarkCase("2", "t", "b", List.of("Monday to Thursday")),
                 new BenchmarkCase("3", "t", "c", List.of("Monday to Thursday")));
 
-        benchmark().run(pipeline(Map.of()), cases, 5, Duration.ofSeconds(4));
+        benchmark().run(fakeStrategy(Map.of()), cases, 5, Duration.ofSeconds(4));
 
         verify(sleeper, times(2)).sleep(Duration.ofSeconds(4));
     }
@@ -149,15 +149,15 @@ class RetrievalBenchmarkTest {
     @Test
     void run_doesNotPauseWhenTheStrategyUsesNoLlm() {
         when(repository.findAllChunkContents()).thenReturn(INDEXED);
-        SearchPipeline noLlm = new SearchPipeline() {
+        ChunkSearchStrategy noLlm = new ChunkSearchStrategy() {
             @Override
             public String name() {
                 return "plain";
             }
 
             @Override
-            public SearchOutcome search(String question, String category, int limit) {
-                return new SearchOutcome(question, List.of(), 0, false);
+            public ChunkSearchResult search(String question, String category, int limit) {
+                return new ChunkSearchResult(question, List.of(), 0, false);
             }
         };
         List<BenchmarkCase> cases = List.of(
@@ -181,13 +181,13 @@ class RetrievalBenchmarkTest {
         when(repository.findAllChunkContents()).thenReturn(INDEXED);
         List<BenchmarkCase> cases = List.of(new BenchmarkCase("x1", "t", "q", List.of("not in any chunk")));
 
-        assertThatThrownBy(() -> benchmark().run(pipeline(Map.of()), cases, 5, Duration.ZERO))
+        assertThatThrownBy(() -> benchmark().run(fakeStrategy(Map.of()), cases, 5, Duration.ZERO))
                 .isInstanceOf(BenchmarkDataException.class).hasMessageContaining("x1");
     }
 
     @Test
     void run_emptyBenchmark_isRejected() {
-        assertThatThrownBy(() -> benchmark().run(pipeline(Map.of()), List.of(), 5, Duration.ZERO))
+        assertThatThrownBy(() -> benchmark().run(fakeStrategy(Map.of()), List.of(), 5, Duration.ZERO))
                 .isInstanceOf(IllegalArgumentException.class);
     }
 

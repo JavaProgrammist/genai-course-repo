@@ -12,5 +12,5 @@ import java.util.List;
  * @param degraded    true if an LLM step failed and the stage fell back to simpler behaviour; the result is still
  *                    usable, but a benchmark run with degraded cases does not measure the strategy as designed
  */
-public record SearchOutcome(String searchQuery, List<RetrievedChunk> chunks, int llmCalls, boolean degraded) {
+public record ChunkSearchResult(String searchQuery, List<RetrievedChunk> chunks, int llmCalls, boolean degraded) {
 }

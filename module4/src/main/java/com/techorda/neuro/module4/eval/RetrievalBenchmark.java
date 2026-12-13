@@ -8,9 +8,9 @@ import com.techorda.neuro.module4.eval.BenchmarkReport.CaseResult;
 import com.techorda.neuro.module4.eval.BenchmarkReport.Metrics;
 import com.techorda.neuro.module4.llm.Sleeper;
 import com.techorda.neuro.module4.retrieval.RetrievedChunk;
-import com.techorda.neuro.module4.search.SearchOutcome;
-import com.techorda.neuro.module4.search.SearchPipeline;
-import com.techorda.neuro.module4.search.SearchPipelines;
+import com.techorda.neuro.module4.search.ChunkSearchResult;
+import com.techorda.neuro.module4.search.ChunkSearchStrategy;
+import com.techorda.neuro.module4.search.ChunkSearchStrategies;
 import com.techorda.neuro.module4.store.KnowledgeBaseRepository;
 import java.io.IOException;
 import java.io.UncheckedIOException;
@@ -34,21 +34,21 @@ public class RetrievalBenchmark {
 
     private static final long NANOS_PER_MILLI = 1_000_000L;
 
-    private final SearchPipelines pipelines;
+    private final ChunkSearchStrategies strategies;
     private final KnowledgeBaseRepository repository;
     private final ObjectMapper objectMapper;
     private final Path benchmarkFile;
     private final Sleeper sleeper;
 
     @Autowired
-    public RetrievalBenchmark(SearchPipelines pipelines, KnowledgeBaseRepository repository,
+    public RetrievalBenchmark(ChunkSearchStrategies strategies, KnowledgeBaseRepository repository,
                               ObjectMapper objectMapper, RagProperties properties) {
-        this(pipelines, repository, objectMapper, properties, Sleeper.THREAD_SLEEP);
+        this(strategies, repository, objectMapper, properties, Sleeper.THREAD_SLEEP);
     }
 
-    RetrievalBenchmark(SearchPipelines pipelines, KnowledgeBaseRepository repository, ObjectMapper objectMapper,
+    RetrievalBenchmark(ChunkSearchStrategies strategies, KnowledgeBaseRepository repository, ObjectMapper objectMapper,
                        RagProperties properties, Sleeper sleeper) {
-        this.pipelines = pipelines;
+        this.strategies = strategies;
         this.repository = repository;
         this.objectMapper = objectMapper;
         this.benchmarkFile = Path.of(properties.evaluation().benchmarkPath());
@@ -64,10 +64,10 @@ public class RetrievalBenchmark {
      * @throws BenchmarkDataException if some evidence string occurs in no indexed chunk (wrong data or empty index)
      */
     public BenchmarkReport run(String strategy, int maxK, Duration pause) {
-        return run(pipelines.get(strategy), loadCases(), maxK, pause);
+        return run(strategies.get(strategy), loadCases(), maxK, pause);
     }
 
-    BenchmarkReport run(SearchPipeline pipeline, List<BenchmarkCase> cases, int maxK, Duration pause) {
+    BenchmarkReport run(ChunkSearchStrategy strategy, List<BenchmarkCase> cases, int maxK, Duration pause) {
         if (cases.isEmpty()) {
             throw new IllegalArgumentException("The benchmark is empty");
         }
@@ -78,7 +78,7 @@ public class RetrievalBenchmark {
             if (previousUsedLlm && !pause.isZero()) {
                 sleeper.sleep(pause); // only LLM steps are rate-limited
             }
-            CaseResult result = measure(pipeline, benchmarkCase, maxK);
+            CaseResult result = measure(strategy, benchmarkCase, maxK);
             previousUsedLlm = result.llmCalls() > 0;
             results.add(result);
         }
@@ -86,7 +86,7 @@ public class RetrievalBenchmark {
         for (int k : depths(maxK)) {
             byK.put(k, atDepth(results, k));
         }
-        return new BenchmarkReport(pipeline.name(), maxK, byK, List.copyOf(results));
+        return new BenchmarkReport(strategy.name(), maxK, byK, List.copyOf(results));
     }
 
     /** The depths that are reported: 1, 3 and the maximum (small prompts, medium prompts, the production size). */
@@ -100,19 +100,19 @@ public class RetrievalBenchmark {
         return new AtDepth(Metrics.of(results, k), byType);
     }
 
-    private CaseResult measure(SearchPipeline pipeline, BenchmarkCase benchmarkCase, int maxK) {
+    private CaseResult measure(ChunkSearchStrategy strategy, BenchmarkCase benchmarkCase, int maxK) {
         long start = System.nanoTime();
-        SearchOutcome outcome = pipeline.search(benchmarkCase.question(), null, maxK);
+        ChunkSearchResult searchResult = strategy.search(benchmarkCase.question(), null, maxK);
         long latencyMs = (System.nanoTime() - start) / NANOS_PER_MILLI;
 
-        List<RetrievedChunk> chunks = outcome.chunks();
+        List<RetrievedChunk> chunks = searchResult.chunks();
         List<Integer> ranks = benchmarkCase.evidence().stream().map(evidence -> rankOf(chunks, evidence)).toList();
         List<String> retrieved = chunks.stream()
                 .map(chunk -> chunk.chunk().documentId() + " > " + chunk.chunk().headingPath()).toList();
         List<Boolean> relevant = chunks.stream().map(chunk -> benchmarkCase.evidence().stream()
                 .anyMatch(evidence -> EvidenceMatcher.contains(chunk.chunk().content(), evidence))).toList();
         return new CaseResult(benchmarkCase.id(), benchmarkCase.type(), benchmarkCase.question(),
-                outcome.searchQuery(), ranks, retrieved, relevant, latencyMs, outcome.llmCalls(), outcome.degraded());
+                searchResult.searchQuery(), ranks, retrieved, relevant, latencyMs, searchResult.llmCalls(), searchResult.degraded());
     }
 
     /** 1-based position of the first chunk that contains the evidence, or null. */

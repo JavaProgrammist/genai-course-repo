@@ -69,7 +69,7 @@ public record RagProperties(
     /**
      * Search strategy settings.
      *
-     * @param strategy         which strategy answers chat questions (see the SearchPipeline implementations)
+     * @param strategy         which strategy answers chat questions (see the ChunkSearchStrategy implementations)
      * @param rerankCandidates how many first-stage candidates the re-ranking strategy shows to the LLM
      */
     public record Search(@NotBlank String strategy, @Min(1) int rerankCandidates) {
